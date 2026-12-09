@@ -28,6 +28,7 @@ jobs:
           test -f geostamp-gps-camera/src/App.tsx
           test -f geostamp-gps-camera/src/components/CameraView.tsx
           test -f geostamp-gps-camera/src/utils/overlayRenderer.ts
+          test -f geostamp-gps-camera/scripts/setup-android.mjs
           test ! -e geostamp-gps-camera/geostamp-gps-camera
           test ! -e geostamp-gps-camera/dist
           echo "Canonical application source verified."
@@ -114,36 +115,9 @@ jobs:
           print("Maven Central mirror configured in:", ", ".join(changed) or "no mavenCentral repositories found")
           PY
 
-      - name: Add Android camera and location permissions
+      - name: Configure Android manifest and GeoStampGallery native plugin
         working-directory: geostamp-gps-camera
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          xml = manifest.read_text(encoding="utf-8")
-          permissions = [
-              "android.permission.INTERNET",
-              "android.permission.ACCESS_NETWORK_STATE",
-              "android.permission.CAMERA",
-              "android.permission.ACCESS_FINE_LOCATION",
-              "android.permission.ACCESS_COARSE_LOCATION",
-          ]
-          additions = "".join(
-              f'    <uses-permission android:name="{item}" />\n'
-              for item in permissions
-              if f'android:name="{item}"' not in xml
-          )
-          feature = (
-              '    <uses-feature android:name="android.hardware.camera.any" '
-              'android:required="false" />\n'
-          )
-          if "android.hardware.camera.any" not in xml:
-              additions += feature
-          if additions:
-              xml = xml.replace("<application", additions + "    <application", 1)
-              manifest.write_text(xml, encoding="utf-8")
-          PY
+        run: node scripts/setup-android.mjs
 
       - name: Synchronise Capacitor
         working-directory: geostamp-gps-camera

@@ -17,6 +17,13 @@ import { formatStampDateTime } from './datetime';
 declare global {
   interface Window {
     Capacitor?: {
+      isNativePlatform?: () => boolean;
+      nativePromise?: <T = unknown>(
+        pluginName: string,
+        methodName: string,
+        options?: Record<string, unknown>
+      ) => Promise<T>;
+      registerPlugin?: <T = unknown>(pluginName: string) => T;
       Plugins?: {
         GeoStampGallery?: {
           saveToGallery: (opts: {
@@ -30,9 +37,7 @@ declare global {
       saveImageToGallery: (base64Data: string, filename: string) => string;
     };
   }
-}
-
-const SATELLITE_TILE_URL =
+}const SATELLITE_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const OSM_TILE_URL =
   import.meta.env.VITE_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -740,58 +745,66 @@ export async function saveBlobToDevice(
   filename: string,
   preferShare = false
 ): Promise<'android-gallery' | 'shared' | 'downloaded'> {
-  // 1. Official Capacitor Native Plugin (GeoStampGalleryPlugin.java -> Android MediaStore Gallery)
-  const capGallery = window.Capacitor?.Plugins?.GeoStampGallery;
-  if (!preferShare && capGallery?.saveToGallery) {
+  const capacitor = window.Capacitor;
+
+  if (!preferShare && capacitor) {
     try {
       const base64 = await blobToBase64(blob);
-      const res = await capGallery.saveToGallery({ base64, filename });
-      if (res?.saved) {
-        return 'android-gallery';
+      const payload = { base64, filename };
+
+      // Capacitor 6 native bridge path. GeoStampGallery is registered in MainActivity.
+      if (typeof capacitor.nativePromise === 'function') {
+        const result = await capacitor.nativePromise<{ saved?: boolean; path?: string }>(
+          'GeoStampGallery',
+          'saveToGallery',
+          payload
+        );
+        if (result?.saved) return 'android-gallery';
+      }
+
+      // Compatibility fallback for the legacy Capacitor Plugins proxy.
+      const legacyPlugin = capacitor.Plugins?.GeoStampGallery;
+      if (legacyPlugin?.saveToGallery) {
+        const result = await legacyPlugin.saveToGallery(payload);
+        if (result?.saved) return 'android-gallery';
+      }
+
+      // Optional compatibility fallback when the global runtime exposes registerPlugin.
+      if (typeof capacitor.registerPlugin === 'function') {
+        const plugin = capacitor.registerPlugin<{
+          saveToGallery: (options: {
+            base64: string;
+            filename: string;
+          }) => Promise<{ saved?: boolean; path?: string }>;
+        }>('GeoStampGallery');
+        const result = await plugin.saveToGallery(payload);
+        if (result?.saved) return 'android-gallery';
       }
     } catch {
-      // Fallback below
+      // Preserve the image by falling back to a normal download if native saving fails.
     }
   }
 
-  // 1b. Legacy WebView JS interface fallback
-  if (!preferShare && window.GeoStampAndroid?.saveImageToGallery) {
-    try {
-      const base64 = await blobToBase64(blob);
-      const result = window.GeoStampAndroid.saveImageToGallery(base64, filename);
-      if (result && result.startsWith('OK:')) {
-        return 'android-gallery';
-      }
-    } catch {
-      // Fallback below
-    }
-  }
-
-  // 2. Native Share Sheet (Android / iOS)
   if (preferShare && navigator.share && navigator.canShare) {
     try {
       const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
       if (navigator.canShare({ files: [file] })) {
-        await navigator.share({
-          files: [file],
-          title: 'GeoStamp Pro Photo',
-        });
+        await navigator.share({ files: [file], title: 'GeoStamp Pro Photo' });
         return 'shared';
       }
     } catch {
-      // Fallback to direct download
+      // Share cancellation or unavailable share target falls back to download.
     }
   }
 
-  // 3. Standard Web / PWA download
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.style.display = 'none';
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.style.display = 'none';
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
   window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   return 'downloaded';
 }

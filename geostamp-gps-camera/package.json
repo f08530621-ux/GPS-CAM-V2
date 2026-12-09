@@ -9,7 +9,8 @@
     "build": "tsc && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "android:sync": "npm run build && npx cap sync android"
+    "android:sync": "npm run build && node scripts/setup-android.mjs && npx cap sync android",
+    "android:setup": "node scripts/setup-android.mjs"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
