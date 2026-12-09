@@ -14,10 +14,31 @@ import {
 } from './coordinates';
 import { formatStampDateTime } from './datetime';
 
+declare global {
+  interface Window {
+    Capacitor?: {
+      Plugins?: {
+        GeoStampGallery?: {
+          saveToGallery: (opts: {
+            base64: string;
+            filename: string;
+          }) => Promise<{ saved?: boolean; path?: string }>;
+        };
+      };
+    };
+    GeoStampAndroid?: {
+      saveImageToGallery: (base64Data: string, filename: string) => string;
+    };
+  }
+}
+
 const SATELLITE_TILE_URL =
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const OSM_TILE_URL =
   import.meta.env.VITE_TILE_URL || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+// In-memory map tile cache so Crop, Rotate, and Overlay edits render instantaneously
+const mapTileCache = new Map<string, HTMLCanvasElement>();
 
 function loadImageFromBlob(blob: Blob): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -52,7 +73,7 @@ function latLngToTile(
   };
 }
 
-function loadCorsImage(url: string, timeoutMs = 3500): Promise<HTMLImageElement | null> {
+function loadCorsImage(url: string, timeoutMs = 3000): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -71,9 +92,12 @@ function loadCorsImage(url: string, timeoutMs = 3500): Promise<HTMLImageElement 
 
 async function fetchMapTileImage(lat: number, lng: number, zoom = 16): Promise<HTMLCanvasElement | null> {
   if (!navigator.onLine || !isValidLatitude(lat) || !isValidLongitude(lng)) return null;
+  const cacheKey = `${lat.toFixed(4)}_${lng.toFixed(4)}_${zoom}`;
+  const cached = mapTileCache.get(cacheKey);
+  if (cached) return cached;
+
   const { x, y, fracX, fracY } = latLngToTile(lat, lng, zoom);
 
-  // Build a 3x3 tile composite and crop centered exactly on (lat, lng)
   const loadGrid = async (template: string): Promise<HTMLCanvasElement | null> => {
     const offsets = [-1, 0, 1];
     const jobs: Promise<{ dx: number; dy: number; img: HTMLImageElement | null }>[] = [];
@@ -83,7 +107,7 @@ async function fetchMapTileImage(lat: number, lng: number, zoom = 16): Promise<H
           .replace('{z}', String(zoom))
           .replace('{x}', String(x + dx))
           .replace('{y}', String(y + dy));
-        jobs.push(loadCorsImage(url, 3200).then((img) => ({ dx, dy, img })));
+        jobs.push(loadCorsImage(url, 3000).then((img) => ({ dx, dy, img })));
       }
     }
     const results = await Promise.all(jobs);
@@ -122,8 +146,16 @@ async function fetchMapTileImage(lat: number, lng: number, zoom = 16): Promise<H
   };
 
   const sat = await loadGrid(SATELLITE_TILE_URL);
-  if (sat) return sat;
-  return loadGrid(OSM_TILE_URL);
+  if (sat) {
+    mapTileCache.set(cacheKey, sat);
+    return sat;
+  }
+  const osm = await loadGrid(OSM_TILE_URL);
+  if (osm) {
+    mapTileCache.set(cacheKey, osm);
+    return osm;
+  }
+  return null;
 }
 
 function drawRoundedRect(
@@ -184,7 +216,6 @@ function wrapTextLines(
 function drawLocationPin(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, color = '#ef4444') {
   ctx.save();
   ctx.translate(cx, cy);
-  // Subtle blue heading cone like classic GPS map pin
   const coneGrad = ctx.createRadialGradient(0, size * 0.35, 1, size * 0.65, size * 0.55, size * 0.9);
   coneGrad.addColorStop(0, 'rgba(59, 130, 246, 0.55)');
   coneGrad.addColorStop(1, 'rgba(59, 130, 246, 0)');
@@ -195,7 +226,6 @@ function drawLocationPin(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   ctx.closePath();
   ctx.fill();
 
-  // Pin body
   ctx.fillStyle = color;
   ctx.beginPath();
   ctx.arc(0, -size * 0.16, size * 0.36, Math.PI * 0.85, Math.PI * 0.15, false);
@@ -203,7 +233,6 @@ function drawLocationPin(ctx: CanvasRenderingContext2D, cx: number, cy: number, 
   ctx.closePath();
   ctx.fill();
 
-  // Inner dark dot (classic pin style)
   ctx.fillStyle = '#450a0a';
   ctx.beginPath();
   ctx.arc(0, -size * 0.16, size * 0.14, 0, Math.PI * 2);
@@ -241,8 +270,7 @@ function drawMiniMapThumbnail(
   x: number,
   y: number,
   size: number,
-  tileImg: HTMLImageElement | HTMLCanvasElement | null,
-  location: LocationData
+  tileImg: HTMLImageElement | HTMLCanvasElement | null
 ) {
   ctx.save();
   drawRoundedRect(ctx, x, y, size, size, size * 0.07);
@@ -251,7 +279,6 @@ function drawMiniMapThumbnail(
   if (tileImg) {
     ctx.drawImage(tileImg, x, y, size, size);
   } else {
-    // Offline satellite-inspired terrain fallback
     const bgGrad = ctx.createLinearGradient(x, y, x + size, y + size);
     bgGrad.addColorStop(0, '#2a3d2e');
     bgGrad.addColorStop(0.5, '#3b4f3a');
@@ -269,44 +296,54 @@ function drawMiniMapThumbnail(
     ctx.stroke();
   }
 
-  // Red location pin with blue heading cone
+  // Red location pin with blue heading cone (clean, no "Sat Map" text)
   drawLocationPin(ctx, x + size * 0.5, y + size * 0.48, size * 0.36, '#ef4444');
-
-  // Bottom-left crisp map attribution label (original, non-trademarked)
-  const labelSize = Math.max(10, Math.round(size * 0.15));
-  ctx.font = `700 ${labelSize}px Inter, system-ui, sans-serif`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'bottom';
-  ctx.lineWidth = Math.max(2, labelSize * 0.18);
-  ctx.strokeStyle = 'rgba(0,0,0,0.85)';
-  const mapLabel = tileImg ? 'Sat Map' : location.latitude !== null ? 'GPS Map' : 'No GPS';
-  ctx.strokeText(mapLabel, x + size * 0.08, y + size - size * 0.06);
-  ctx.fillStyle = '#ffffff';
-  ctx.fillText(mapLabel, x + size * 0.08, y + size - size * 0.06);
-
   ctx.restore();
 }
 
 function getCropRect(
   srcW: number,
   srcH: number,
-  preset: CropPreset
+  preset: CropPreset,
+  zoom = 1,
+  offsetX = 0,
+  offsetY = 0
 ): { sx: number; sy: number; sw: number; sh: number } {
-  if (preset === 'original') {
-    return { sx: 0, sy: 0, sw: srcW, sh: srcH };
-  }
-  const [rw, rh] = preset.split(':').map(Number);
-  const targetRatio = rw / rh;
-  const srcRatio = srcW / srcH;
+  let baseW = srcW;
+  let baseH = srcH;
 
-  if (srcRatio > targetRatio) {
-    const sw = Math.round(srcH * targetRatio);
-    const sx = Math.round((srcW - sw) / 2);
-    return { sx, sy: 0, sw, sh: srcH };
+  if (preset !== 'original') {
+    const [rw, rh] = preset.split(':').map(Number);
+    const targetRatio = rw / rh;
+    const srcRatio = srcW / srcH;
+
+    if (srcRatio > targetRatio) {
+      baseW = Math.round(srcH * targetRatio);
+      baseH = srcH;
+    } else {
+      baseW = srcW;
+      baseH = Math.round(srcW / targetRatio);
+    }
   }
-  const sh = Math.round(srcW / targetRatio);
-  const sy = Math.round((srcH - sh) / 2);
-  return { sx: 0, sy, sw: srcW, sh };
+
+  const safeZoom = Math.max(1, Math.min(2.5, zoom));
+  const sw = Math.max(64, Math.round(baseW / safeZoom));
+  const sh = Math.max(64, Math.round(baseH / safeZoom));
+
+  const maxShiftX = Math.max(0, (srcW - sw) / 2);
+  const maxShiftY = Math.max(0, (srcH - sh) / 2);
+  const clampedX = Math.max(-1, Math.min(1, offsetX));
+  const clampedY = Math.max(-1, Math.min(1, offsetY));
+
+  const sx = Math.round((srcW - sw) / 2 + clampedX * maxShiftX);
+  const sy = Math.round((srcH - sh) / 2 + clampedY * maxShiftY);
+
+  return {
+    sx: Math.max(0, Math.min(srcW - sw, sx)),
+    sy: Math.max(0, Math.min(srcH - sh, sy)),
+    sw,
+    sh,
+  };
 }
 
 export interface RenderOutput {
@@ -343,7 +380,14 @@ export async function renderStampedPhotoToCanvas(params: {
   rctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
   rctx.restore();
 
-  const crop = getCropRect(rotW, rotH, transform.cropPreset);
+  const crop = getCropRect(
+    rotW,
+    rotH,
+    transform.cropPreset,
+    transform.cropZoom ?? 1,
+    transform.cropOffsetX ?? 0,
+    transform.cropOffsetY ?? 0
+  );
   let outW = crop.sw;
   let outH = crop.sh;
 
@@ -440,24 +484,23 @@ function drawGpsOverlay(
   ctx.textAlign = 'left';
 
   if (overlay.template === 'classic-gps') {
-    // Authentic Two-Block GPS Map Camera Layout:
-    // [ Square Satellite Map ]  gap  [ Dark Rounded Info Card + Top-Right Brand Tab ]
-    const totalW = W - margin * 2;
+    const isCorner = overlay.position !== 'bottom-full';
+    const fullW = W - margin * 2;
+    const totalW = isCorner ? Math.round(fullW * 0.82) : fullW;
     const gap = Math.round(baseUnit * 0.65);
-    const padX = Math.round(baseUnit * 0.9);
+    const padX = Math.round(baseUnit * 0.88);
     const padY = Math.round(baseUnit * 0.72);
 
-    const titleSize = Math.round(baseUnit * 1.48 * fontScale);
-    const bodySize = Math.round(baseUnit * 0.88 * fontScale);
-    const tabFont = Math.round(baseUnit * 0.66 * fontScale);
+    const titleSize = Math.round(baseUnit * 1.42 * fontScale);
+    const bodySize = Math.round(baseUnit * 0.86 * fontScale);
+    const tabFont = Math.round(baseUnit * 0.64 * fontScale);
 
     const lineHTitle = Math.round(titleSize * 1.24);
     const lineHBody = Math.round(bodySize * 1.38);
 
-    // Estimate card height first so map square matches card height cleanly
     const estLines = 3 + (weatherLine ? 1 : 0);
     const cardH = Math.max(
-      Math.round(baseUnit * 6.8),
+      Math.round(baseUnit * 6.5),
       padY * 2 + lineHTitle + Math.round(baseUnit * 0.25) + lineHBody * estLines
     );
 
@@ -465,20 +508,20 @@ function drawGpsOverlay(
     const infoCardW = overlay.showMapPreview ? totalW - mapSize - gap : totalW;
 
     const isTop = overlay.position === 'top-left' || overlay.position === 'top-right';
+    const isRight = overlay.position === 'bottom-right' || overlay.position === 'top-right';
     const tabH = overlay.showLogo ? Math.round(tabFont * 1.9) : 0;
     const baseY = isTop ? margin + tabH : H - cardH - margin;
-    const mapX = margin;
-    const cardX = overlay.showMapPreview ? mapX + mapSize + gap : margin;
+    const blockStartX = isRight ? W - margin - totalW : margin;
+    const mapX = blockStartX;
+    const cardX = overlay.showMapPreview ? mapX + mapSize + gap : blockStartX;
 
-    // 1. Left Square Satellite/GPS Map Card
     if (overlay.showMapPreview && mapSize > 0) {
-      drawMiniMapThumbnail(ctx, mapX, baseY + (cardH - mapSize), mapSize, tileImg, location);
+      drawMiniMapThumbnail(ctx, mapX, baseY + (cardH - mapSize), mapSize, tileImg);
     }
 
-    // 2. Top-Right Brand Tab sitting flush above the right dark card
     if (overlay.showLogo) {
       const logoSz = Math.round(tabH * 0.72);
-      const tabText = statusBadgeText ? `GeoStamp • ${statusBadgeText}` : 'GeoStamp Camera';
+      const tabText = 'GeoStamp Camera';
       ctx.font = `600 ${tabFont}px Inter, system-ui, sans-serif`;
       const tabW = logoSz + ctx.measureText(tabText).width + Math.round(baseUnit * 1.15);
       const tabX = cardX + infoCardW - tabW;
@@ -488,8 +531,13 @@ function drawGpsOverlay(
       drawRoundedRect(ctx, tabX, tabY, tabW, tabH + 4, Math.round(baseUnit * 0.42));
       ctx.fillStyle = `rgba(0, 0, 0, ${Math.min(0.88, bgAlpha + 0.08)})`;
       ctx.fill();
-      drawMiniGeoStampLogo(ctx, tabX + Math.round(baseUnit * 0.32), tabY + Math.round((tabH - logoSz) / 2), logoSz);
-      ctx.fillStyle = statusBadgeText ? '#fcd34d' : '#ffffff';
+      drawMiniGeoStampLogo(
+        ctx,
+        tabX + Math.round(baseUnit * 0.32),
+        tabY + Math.round((tabH - logoSz) / 2),
+        logoSz
+      );
+      ctx.fillStyle = '#ffffff';
       ctx.fillText(
         tabText,
         tabX + Math.round(baseUnit * 0.55) + logoSz,
@@ -498,7 +546,6 @@ function drawGpsOverlay(
       ctx.restore();
     }
 
-    // 3. Right Semi-Transparent Dark Rounded Info Card
     drawRoundedRect(ctx, cardX, baseY, infoCardW, cardH, Math.round(baseUnit * 0.55));
     ctx.fillStyle = `rgba(0, 0, 0, ${bgAlpha})`;
     ctx.fill();
@@ -507,33 +554,24 @@ function drawGpsOverlay(
     const textMaxW = infoCardW - padX * 2;
     let ty = baseY + padY;
 
-    // Line 1: City, State, Country + Flag
     ctx.fillStyle = textColor;
     ctx.font = `500 ${titleSize}px Inter, system-ui, sans-serif`;
     const titleLines = wrapTextLines(ctx, headerTitle, textMaxW, 1);
     ctx.fillText(titleLines[0] || headerTitle, tx, ty);
     ty += lineHTitle + Math.round(baseUnit * 0.16);
 
-    // Line 2: Plus Code + Full Address
     ctx.fillStyle = subTextColor;
     ctx.font = `400 ${bodySize}px Inter, system-ui, sans-serif`;
     const addrLines = wrapTextLines(ctx, addressText, textMaxW, 1);
     ctx.fillText(addrLines[0] || addressText, tx, ty);
     ty += lineHBody;
 
-    // Line 3: Lat & Long
-    ctx.fillStyle = subTextColor;
-    ctx.font = `400 ${bodySize}px Inter, system-ui, sans-serif`;
     ctx.fillText(`${coords.latText} ${coords.lngText}`, tx, ty);
     ty += lineHBody;
 
-    // Line 4: Weekday, Date, Time, GMT Offset
-    ctx.fillStyle = subTextColor;
-    ctx.font = `400 ${bodySize}px Inter, system-ui, sans-serif`;
     ctx.fillText(dt.fullLine, tx, ty);
     ty += lineHBody;
 
-    // Optional Weather Line
     if (weatherLine) {
       ctx.fillStyle = '#bae6fd';
       ctx.font = `500 ${Math.round(bodySize * 0.92)}px Inter, system-ui, sans-serif`;
@@ -595,11 +633,7 @@ function drawGpsOverlay(
       cy += Math.round(metaSize * 1.36);
     }
 
-    if (statusBadgeText) {
-      ctx.fillStyle = '#fcd34d';
-      ctx.font = `600 ${badgeSize}px Inter, system-ui, sans-serif`;
-      ctx.fillText(`● ${statusBadgeText}`, cx, cy);
-    }
+
   } else if (overlay.template === 'survey-banner') {
     const padX = Math.round(shortSide * 0.035);
     const padY = Math.round(baseUnit * 0.75);
@@ -639,7 +673,6 @@ function drawGpsOverlay(
     ctx.font = `400 ${monoSize}px Inter, system-ui, sans-serif`;
     ctx.fillText(`${dt.fullLine}${weatherLine ? `  |  ${weatherLine}` : ''}`, padX, cy);
   } else {
-    // minimal-editorial
     const scrimH = Math.round(shortSide * 0.28 * overlay.scale);
     const isTop = overlay.position === 'top-left' || overlay.position === 'top-right';
     const grad = ctx.createLinearGradient(0, isTop ? 0 : H - scrimH, 0, isTop ? scrimH : H);
@@ -680,9 +713,7 @@ function drawGpsOverlay(
     cy += Math.round(metaSize * 1.4);
 
     ctx.fillText(
-      `${dt.fullLine}${weatherLine ? ` • ${weatherLine}` : ''}${
-        statusBadgeText ? ` • ${statusBadgeText}` : ''
-      }`,
+      `${dt.fullLine}${weatherLine ? ` • ${weatherLine}` : ''}`,
       tx,
       cy
     );
@@ -691,11 +722,52 @@ function drawGpsOverlay(
   ctx.restore();
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const res = String(reader.result || '');
+      const idx = res.indexOf(',');
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
 export async function saveBlobToDevice(
   blob: Blob,
   filename: string,
   preferShare = false
-): Promise<'shared' | 'downloaded'> {
+): Promise<'android-gallery' | 'shared' | 'downloaded'> {
+  // 1. Official Capacitor Native Plugin (GeoStampGalleryPlugin.java -> Android MediaStore Gallery)
+  const capGallery = window.Capacitor?.Plugins?.GeoStampGallery;
+  if (!preferShare && capGallery?.saveToGallery) {
+    try {
+      const base64 = await blobToBase64(blob);
+      const res = await capGallery.saveToGallery({ base64, filename });
+      if (res?.saved) {
+        return 'android-gallery';
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  // 1b. Legacy WebView JS interface fallback
+  if (!preferShare && window.GeoStampAndroid?.saveImageToGallery) {
+    try {
+      const base64 = await blobToBase64(blob);
+      const result = window.GeoStampAndroid.saveImageToGallery(base64, filename);
+      if (result && result.startsWith('OK:')) {
+        return 'android-gallery';
+      }
+    } catch {
+      // Fallback below
+    }
+  }
+
+  // 2. Native Share Sheet (Android / iOS)
   if (preferShare && navigator.share && navigator.canShare) {
     try {
       const file = new File([blob], filename, { type: blob.type || 'image/jpeg' });
@@ -711,13 +783,15 @@ export async function saveBlobToDevice(
     }
   }
 
+  // 3. Standard Web / PWA download
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.style.display = 'none';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+  window.setTimeout(() => URL.revokeObjectURL(url), 5000);
   return 'downloaded';
 }

@@ -32,9 +32,9 @@ export interface LocationData {
 
 export interface TimestampConfig {
   useAuto: boolean;
-  isoString: string; // displayed timestamp
+  isoString: string;
   format24h: boolean;
-  timezone: string; // e.g. 'Asia/Kolkata' or 'local'
+  timezone: string;
   source: TimeSource;
 }
 
@@ -56,21 +56,24 @@ export type CropPreset = 'original' | '1:1' | '4:3' | '16:9' | '3:4' | '9:16';
 export interface OverlayConfig {
   template: WatermarkTemplate;
   position: WatermarkPosition;
-  scale: number; // 0.7 to 1.35
-  textSize: number; // 0.8 to 1.35
+  scale: number;
+  textSize: number;
   textColor: string;
-  bgOpacity: number; // 0 to 0.95
+  bgOpacity: number;
   showMapPreview: boolean;
   showWeather: boolean;
   showLogo: boolean;
   showPin: boolean;
   coordFormat: 'decimal' | 'dms';
-  jpegQuality: number; // 0.7 to 1.0
+  jpegQuality: number;
 }
 
 export interface EditTransform {
   rotation: 0 | 90 | 180 | 270;
   cropPreset: CropPreset;
+  cropZoom?: number; // 1.0 to 2.5
+  cropOffsetX?: number; // -1 to 1
+  cropOffsetY?: number; // -1 to 1
 }
 
 export interface ExifMetadata {

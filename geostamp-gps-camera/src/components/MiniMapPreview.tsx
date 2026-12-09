@@ -54,7 +54,6 @@ export const MiniMapPreview: React.FC<MiniMapPreviewProps> = ({
           .replace('{y}', String(tile.y))
       : null;
 
-  // Position the pin accurately on the tile or center if offline
   const pinLeftPct = tile && provider !== 'offline' ? Math.max(18, Math.min(82, tile.fracX * 100)) : 50;
   const pinTopPct = tile && provider !== 'offline' ? Math.max(20, Math.min(80, tile.fracY * 100)) : 48;
 
@@ -90,16 +89,6 @@ export const MiniMapPreview: React.FC<MiniMapPreviewProps> = ({
       >
         <MapPin className="h-6 w-6 fill-red-500 text-red-950 drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]" />
       </div>
-
-      <span className="absolute bottom-0.5 left-1.5 text-[9px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-        {provider === 'satellite'
-          ? 'Sat Map'
-          : provider === 'osm'
-          ? 'OSM Map'
-          : valid
-          ? 'GPS Map'
-          : 'No GPS'}
-      </span>
     </div>
   );
 };

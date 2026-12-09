@@ -8,7 +8,6 @@ import {
   isValidLatitude,
   isValidLongitude,
 } from '../utils/coordinates';
-import { FooterCredit } from './FooterCredit';
 import {
   fetchCurrentWeather,
   reverseGeocode,
@@ -411,7 +410,6 @@ export const MapPickerModal: React.FC<MapPickerModalProps> = ({
           </button>
         </div>
       </div>
-      <FooterCredit />
     </div>
   );
 };

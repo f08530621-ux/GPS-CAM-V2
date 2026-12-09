@@ -17,6 +17,10 @@ A production-ready, mobile-first **GPS Camera** Progressive Web App (PWA) and An
 
 ```text
 geostamp-gps-camera/
+├── .github/
+│   └── workflows/
+│       ├── deploy.yml             # Automatic GitHub Pages HTTPS deployment
+│       └── build-apk.yml          # Automated Android APK build via Capacitor + Gradle
 ├── public/
 │   ├── icons/
 │   │   ├── logo.svg               # Original GeoStamp Pro SVG logo
@@ -29,13 +33,11 @@ geostamp-gps-camera/
 │   ├── components/
 │   │   ├── CameraView.tsx         # Mode 1 (Direct) & Mode 2 (Custom) camera + spirit level
 │   │   ├── EditorView.tsx         # Watermark studio, crop/rotate, Before/After, JPEG export
-│   │   ├── FooterCredit.tsx       # Persistent developer credit
 │   │   ├── GalleryView.tsx        # My Photos (IndexedDB) + original vs stamped viewer
 │   │   ├── LocationTimeEditor.tsx # Manual Lat/Lng, DMS, search, saved picks, date/time
 │   │   ├── LocationsView.tsx      # Saved favorites & recent locations manager
 │   │   ├── Logo.tsx               # Original GeoStamp Pro SVG component
-│   │   ├── MapPickerModal.tsx     # Leaflet satellite/street map picker + Nominatim search
-│   │   ├── MiniMapPreview.tsx      # Coordinate-centred satellite/OSM thumbnail
+│   │   ├── MapPickerModal.tsx     # Leaflet interactive map picker + Nominatim search
 │   │   ├── SettingsView.tsx       # Defaults, PWA install, storage stats, Delete All Data
 │   │   └── UploadView.tsx         # Mode 3: Upload photo + EXIF reader + HEIC check
 │   ├── hooks/
@@ -62,10 +64,6 @@ geostamp-gps-camera/
 ├── vite.config.ts
 ├── .env.example
 └── LICENSE
-
-Note: GitHub Actions workflows are stored at the repository root in
-`../.github/workflows/`. The Android release workflow builds this directory,
-not a duplicate project at the repository root.
 ```
 
 ---
@@ -135,17 +133,15 @@ Camera (`getUserMedia`) and Geolocation APIs require **HTTPS** on mobile browser
 
 ## Building the Native Android APK
 
-The repository-root workflow `../.github/workflows/release-apk.yml` builds this
-`geostamp-gps-camera/` directory directly. You can also build locally:
+Because this project includes `capacitor.config.ts` and `.github/workflows/build-apk.yml`, you have **two easy ways** to generate an installable Android `.apk`:
 
 ### Option A — 1-Click Cloud Build on GitHub Actions (No Android Studio Required)
-1. Push this repository to GitHub.
-2. Open the repository **Actions** tab and run **Build and Release Android APK**, or push to `main`.
-3. Download the APK from the latest GitHub Release or the workflow's **Artifacts** section.
+1. Push this repository to GitHub (steps above).
+2. Go to the **Actions** tab → select **Build Android APK (Capacitor)** → click **Run workflow**.
+3. Wait ~3 minutes for Gradle to finish, then download **`GeoStamp-Pro-Android-APK`** (`app-debug.apk`) from the workflow **Artifacts** section and install it on your Android phone.
 
 ### Option B — Build Locally with Android Studio
 ```bash
-cd geostamp-gps-camera
 npm install
 npm run build
 npm install @capacitor/core @capacitor/cli @capacitor/android

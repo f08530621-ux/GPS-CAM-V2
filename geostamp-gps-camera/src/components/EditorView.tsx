@@ -88,6 +88,9 @@ export const EditorView: React.FC<EditorViewProps> = ({
   const [transform, setTransform] = useState<EditTransform>({
     rotation: 0,
     cropPreset: 'original',
+    cropZoom: 1,
+    cropOffsetX: 0,
+    cropOffsetY: 0,
   });
 
   const [activePanel, setActivePanel] = useState<'style' | 'location' | 'crop' | 'meta'>('style');
@@ -213,8 +216,12 @@ export const EditorView: React.FC<EditorViewProps> = ({
 
       const safeName = `GeoStamp_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.jpg`;
       if (action === 'download') {
-        await saveBlobToDevice(finalImg.blob, safeName, false);
-        setSavedNotice('Saved to My Photos & downloaded JPEG to device!');
+        const res = await saveBlobToDevice(finalImg.blob, safeName, false);
+        setSavedNotice(
+          res === 'android-gallery'
+            ? 'Saved directly to Gallery (Pictures/GeoStamp Pro)!'
+            : 'Saved to My Photos & exported JPEG to device!'
+        );
       } else if (action === 'share') {
         const res = await saveBlobToDevice(finalImg.blob, safeName, true);
         setSavedNotice(
@@ -531,8 +538,25 @@ export const EditorView: React.FC<EditorViewProps> = ({
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-800 bg-surface-900 p-3.5 space-y-2.5">
-              <div className="text-xs font-semibold text-white">Aspect Crop</div>
+            <div className="rounded-xl border border-slate-800 bg-surface-900 p-3.5 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-white">Aspect Ratio Crop</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setTransform({
+                      rotation: 0,
+                      cropPreset: 'original',
+                      cropZoom: 1,
+                      cropOffsetX: 0,
+                      cropOffsetY: 0,
+                    })
+                  }
+                  className="text-[11px] font-medium text-sky-400 hover:underline"
+                >
+                  Reset Crop
+                </button>
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {CROPS.map((c) => (
                   <button
@@ -548,6 +572,68 @@ export const EditorView: React.FC<EditorViewProps> = ({
                     {c}
                   </button>
                 ))}
+              </div>
+
+              <div className="space-y-2.5 pt-1 border-t border-slate-800">
+                <div>
+                  <div className="mb-1 flex justify-between text-[11px]">
+                    <span className="text-slate-400">Crop Zoom</span>
+                    <span className="font-mono text-white">
+                      {Math.round((transform.cropZoom ?? 1) * 100)}%
+                    </span>
+                  </div>
+                  <input
+                    type="range"
+                    min={1}
+                    max={2.5}
+                    step={0.05}
+                    value={transform.cropZoom ?? 1}
+                    onChange={(e) =>
+                      setTransform((t) => ({ ...t, cropZoom: Number(e.target.value) }))
+                    }
+                    className="w-full accent-sky-400"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="mb-1 flex justify-between text-[11px]">
+                      <span className="text-slate-400">Pan Left / Right</span>
+                      <span className="font-mono text-white">
+                        {Math.round((transform.cropOffsetX ?? 0) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-1}
+                      max={1}
+                      step={0.05}
+                      value={transform.cropOffsetX ?? 0}
+                      onChange={(e) =>
+                        setTransform((t) => ({ ...t, cropOffsetX: Number(e.target.value) }))
+                      }
+                      className="w-full accent-sky-400"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex justify-between text-[11px]">
+                      <span className="text-slate-400">Pan Up / Down</span>
+                      <span className="font-mono text-white">
+                        {Math.round((transform.cropOffsetY ?? 0) * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={-1}
+                      max={1}
+                      step={0.05}
+                      value={transform.cropOffsetY ?? 0}
+                      onChange={(e) =>
+                        setTransform((t) => ({ ...t, cropOffsetY: Number(e.target.value) }))
+                      }
+                      className="w-full accent-sky-400"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
           </div>

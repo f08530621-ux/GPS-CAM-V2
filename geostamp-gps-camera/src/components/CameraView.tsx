@@ -539,9 +539,7 @@ export const CameraView: React.FC<CameraViewProps> = ({
                   {/* Top-Right Brand Tab */}
                   <div className="mb-[-2px] flex items-center gap-1 rounded-t-md bg-black/75 px-2 py-0.5 text-[9px] font-semibold backdrop-blur-sm">
                     <GeoStampLogo size={12} />
-                    <span className={isManual ? 'text-amber-300' : 'text-white'}>
-                      {isManual ? 'GeoStamp • Custom' : 'GeoStamp Camera'}
-                    </span>
+                    <span className="text-white">GeoStamp Camera</span>
                   </div>
 
                   {/* Main Dark Translucent Info Card */}
