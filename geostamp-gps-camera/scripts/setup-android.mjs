@@ -248,13 +248,42 @@ fs.writeFileSync(pluginPath, pluginJava, 'utf8');
 const registration = 'registerPlugin(GeoStampGalleryPlugin.class);';
 if (!mainActivity.includes(registration)) {
   const superOnCreate = /super\.onCreate\(\s*savedInstanceState\s*\)\s*;/;
-  if (!superOnCreate.test(mainActivity)) {
-    fail('MainActivity.java has no standard super.onCreate(savedInstanceState) call; refusing to overwrite custom activity code.');
+
+  if (superOnCreate.test(mainActivity)) {
+    mainActivity = mainActivity.replace(
+      superOnCreate,
+      registration + '\n        super.onCreate(savedInstanceState);'
+    );
+  } else {
+    // Capacitor's generated MainActivity may be an empty BridgeActivity subclass.
+    if (/\bonCreate\s*\(/.test(mainActivity)) {
+      fail('MainActivity.java has a custom onCreate method that could not be patched safely.');
+    }
+
+    const classDeclaration = /public\s+class\s+MainActivity\s+extends\s+BridgeActivity\s*\{/;
+    if (!classDeclaration.test(mainActivity)) {
+      fail('MainActivity.java does not match the expected BridgeActivity scaffold.');
+    }
+
+    if (!/import\s+android\.os\.Bundle\s*;/.test(mainActivity)) {
+      mainActivity = mainActivity.replace(
+        /(^package\s+[^;]+;)/m,
+        '$1\n\nimport android.os.Bundle;'
+      );
+    }
+
+    mainActivity = mainActivity.replace(
+      classDeclaration,
+      (match) => match + '\n' + [
+        '    @Override',
+        '    public void onCreate(Bundle savedInstanceState) {',
+        '        registerPlugin(GeoStampGalleryPlugin.class);',
+        '        super.onCreate(savedInstanceState);',
+        '    }'
+      ].join('\n')
+    );
   }
-  mainActivity = mainActivity.replace(
-    superOnCreate,
-    registration + '\n        super.onCreate(savedInstanceState);'
-  );
+
   fs.writeFileSync(mainActivityPath, mainActivity, 'utf8');
 }
 
