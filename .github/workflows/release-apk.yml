@@ -75,8 +75,8 @@ jobs:
               if "mavenCentral()" not in text:
                   continue
               updated = re.sub(
-                  r"^(\\s*)mavenCentral\\(\\)",
-                  lambda match: f"{match.group(1)}{mirror}\\n{match.group(1)}mavenCentral()",
+                  r"^(\s*)mavenCentral\(\)",
+                  lambda match: f"{match.group(1)}{mirror}\n{match.group(1)}mavenCentral()",
                   text,
                   flags=re.MULTILINE,
               )
