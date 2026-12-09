@@ -33,11 +33,17 @@ export const MapPickerModal: React.FC<MapPickerModalProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.CircleMarker | null>(null);
 
-  const defaultLat = initialLocation.latitude ?? 22.5726;
-  const defaultLng = initialLocation.longitude ?? 88.3639;
+  const hasInitialCoords =
+    initialLocation.latitude !== null &&
+    initialLocation.longitude !== null &&
+    isValidLatitude(initialLocation.latitude) &&
+    isValidLongitude(initialLocation.longitude);
+  // Centre the map on India when no position exists, but never pre-fill or save a guessed coordinate.
+  const defaultLat = hasInitialCoords ? initialLocation.latitude as number : 20.5937;
+  const defaultLng = hasInitialCoords ? initialLocation.longitude as number : 78.9629;
 
-  const [latInput, setLatInput] = useState(defaultLat.toFixed(6));
-  const [lngInput, setLngInput] = useState(defaultLng.toFixed(6));
+  const [latInput, setLatInput] = useState(hasInitialCoords ? defaultLat.toFixed(6) : '');
+  const [lngInput, setLngInput] = useState(hasInitialCoords ? defaultLng.toFixed(6) : '');
   const [locationName, setLocationName] = useState(initialLocation.locationName || '');
   const [fullAddress, setFullAddress] = useState(initialLocation.fullAddress || '');
   const [city, setCity] = useState(initialLocation.city || '');
@@ -167,7 +173,11 @@ export const MapPickerModal: React.FC<MapPickerModalProps> = ({
 
   const parsedLat = Number(latInput);
   const parsedLng = Number(lngInput);
-  const validCoords = isValidLatitude(parsedLat) && isValidLongitude(parsedLng);
+  const validCoords =
+    latInput.trim() !== '' &&
+    lngInput.trim() !== '' &&
+    isValidLatitude(parsedLat) &&
+    isValidLongitude(parsedLng);
   const dmsPreview = validCoords
     ? formatCoordinates(parsedLat, parsedLng, 'dms').combined
     : 'Enter valid coordinates (-90..90, -180..180)';
