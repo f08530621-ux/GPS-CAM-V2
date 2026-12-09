@@ -21,6 +21,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Verify canonical application layout
+        run: |
+          test -f geostamp-gps-camera/package.json
+          test -f geostamp-gps-camera/package-lock.json
+          test -f geostamp-gps-camera/src/App.tsx
+          test -f geostamp-gps-camera/src/components/CameraView.tsx
+          test -f geostamp-gps-camera/src/utils/overlayRenderer.ts
+          test ! -e geostamp-gps-camera/geostamp-gps-camera
+          test ! -e geostamp-gps-camera/dist
+          echo "Canonical application source verified."
+
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
