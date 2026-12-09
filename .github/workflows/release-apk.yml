@@ -60,6 +60,32 @@ jobs:
         working-directory: geostamp-gps-camera
         run: npx cap add android
 
+      - name: Add Google Maven Central mirror before rate-limited Central
+        working-directory: geostamp-gps-camera
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+          android_dir = Path("android")
+          changed = []
+          for gradle_file in android_dir.rglob("*.gradle"):
+              text = gradle_file.read_text(encoding="utf-8")
+              if "mavenCentral()" not in text:
+                  continue
+              updated = re.sub(
+                  r"^(\\s*)mavenCentral\\(\\)",
+                  lambda match: f"{match.group(1)}{mirror}\\n{match.group(1)}mavenCentral()",
+                  text,
+                  flags=re.MULTILINE,
+              )
+              if updated != text:
+                  gradle_file.write_text(updated, encoding="utf-8")
+                  changed.append(str(gradle_file))
+          print("Configured GCS Maven Central mirror in:", ", ".join(changed) or "no matching Gradle repositories")
+          PY
+
       - name: Add Android camera and location permissions
         working-directory: geostamp-gps-camera
         run: |
@@ -99,7 +125,16 @@ jobs:
         working-directory: geostamp-gps-camera/android
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace clean assembleDebug
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon --stacktrace clean assembleDebug; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              echo "Gradle build attempt $attempt failed; retrying after a short delay."
+              sleep 20
+            fi
+          done
+          exit 1
 
       - name: Verify APK and calculate checksum
         run: |
