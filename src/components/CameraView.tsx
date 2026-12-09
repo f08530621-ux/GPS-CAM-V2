@@ -51,6 +51,15 @@ interface CameraViewProps {
 type ResolutionPreset = 'auto' | '720p' | '1080p' | '4k';
 type FrameLock = 'auto' | 'portrait' | 'landscape';
 
+function getMapPreviewTileUrl(latitude: number, longitude: number, zoom = 16): string {
+  const safeLat = Math.max(-85.05112878, Math.min(85.05112878, latitude));
+  const n = Math.pow(2, zoom);
+  const x = Math.floor(((longitude + 180) / 360) * n);
+  const latRad = (safeLat * Math.PI) / 180;
+  const y = Math.floor(((1 - Math.asinh(Math.tan(latRad)) / Math.PI) / 2) * n);
+  return 'https://tile.openstreetmap.org/' + zoom + '/' + x + '/' + y + '.png';
+}
+
 const RESOLUTION_MAP: Record<ResolutionPreset, { width?: number; height?: number; label: string }> = {
   auto: { label: 'Auto' },
   '720p': { width: 1280, height: 720, label: 'HD' },
@@ -92,6 +101,11 @@ export const CameraView: React.FC<CameraViewProps> = ({
   const [shutterFlash, setShutterFlash] = useState(false);
   const [showCustomDrawer, setShowCustomDrawer] = useState(false);
   const [nowIso, setNowIso] = useState(() => new Date().toISOString());
+  const [mapTileFailed, setMapTileFailed] = useState(false);
+
+  useEffect(() => {
+    setMapTileFailed(false);
+  }, [mode, liveLocation.latitude, liveLocation.longitude, customLocation.latitude, customLocation.longitude]);
 
   const levelState = useDeviceOrientation();
   const effectiveOrientation: 'portrait' | 'landscape' =
@@ -512,20 +526,32 @@ export const CameraView: React.FC<CameraViewProps> = ({
             <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10">
               <div className="mx-auto max-w-lg flex items-end gap-2">
                 {settings.showMapByDefault && (
-                  <div className="relative h-[86px] w-[86px] shrink-0 overflow-hidden rounded-lg bg-gradient-to-br from-[#2a3d2e] via-[#3b4f3a] to-[#25332a] shadow-xl flex items-center justify-center">
-                    <div
-                      className="absolute inset-0 opacity-25"
-                      style={{
-                        backgroundImage:
-                          'linear-gradient(to right, #e2e8f0 1px, transparent 1px), linear-gradient(to bottom, #e2e8f0 1px, transparent 1px)',
-                        backgroundSize: '20px 20px',
-                      }}
-                    />
-                    <MapPin className="relative z-10 h-7 w-7 fill-red-500 text-red-950 drop-shadow-md" />
-                    <span className="absolute bottom-1 left-1.5 text-[10px] font-bold text-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.95)]">
-                      {activeLocation.latitude !== null ? 'Sat Map' : 'No GPS'}
+                  <button
+                    type="button"
+                    onClick={onOpenMapPicker}
+                    aria-label={activeLocation.latitude !== null ? 'Change map location' : 'Set location on map'}
+                    className="pointer-events-auto relative h-[86px] w-[86px] shrink-0 overflow-hidden rounded-lg border border-white/20 bg-gradient-to-br from-slate-700 via-slate-800 to-slate-950 shadow-xl flex items-center justify-center"
+                  >
+                    {activeLocation.latitude !== null && activeLocation.longitude !== null && !mapTileFailed ? (
+                      <img
+                        src={getMapPreviewTileUrl(activeLocation.latitude, activeLocation.longitude)}
+                        alt="Map tile for selected location"
+                        className="absolute inset-0 h-full w-full object-cover"
+                        loading="lazy"
+                        onError={() => setMapTileFailed(true)}
+                      />
+                    ) : (
+                      <div className="absolute inset-0 opacity-30" style={{ backgroundImage: 'linear-gradient(35deg, transparent 45%, #94a3b8 46%, #94a3b8 48%, transparent 49%), linear-gradient(120deg, transparent 45%, #94a3b8 46%, #94a3b8 48%, transparent 49%)', backgroundSize: '32px 32px' }} />
+                    )}
+                    {activeLocation.latitude !== null && activeLocation.longitude !== null ? (
+                      <MapPin className="relative z-10 h-7 w-7 fill-red-500 text-red-950 drop-shadow-md" />
+                    ) : (
+                      <span className="relative z-10 rounded-md bg-black/70 px-2 py-1 text-[10px] font-bold text-white">Set Location</span>
+                    )}
+                    <span className="absolute bottom-0 inset-x-0 bg-black/70 px-1 py-0.5 text-[8px] text-white/90">
+                      {activeLocation.latitude !== null ? (mapTileFailed ? 'Map unavailable' : '© OpenStreetMap') : 'Tap to choose'}
                     </span>
-                  </div>
+                  </button>
                 )}
 
                 <div className="min-w-0 flex-1 flex flex-col items-end">

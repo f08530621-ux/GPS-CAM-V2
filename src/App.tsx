@@ -300,6 +300,10 @@ export default function App() {
         })}
       </nav>
 
+      <footer className="shrink-0 border-t border-slate-800/80 bg-surface-950 px-3 py-1.5 text-center text-[10px] font-semibold tracking-[0.12em] text-slate-500">
+        DEVELOPED BY MR. SUDIPTA DAS
+      </footer>
+
       {showCustomMapModal && (
         <MapPickerModal
           initialLocation={customLocation}

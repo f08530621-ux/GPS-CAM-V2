@@ -115,8 +115,11 @@ export const MapPickerModal: React.FC<MapPickerModalProps> = ({
 
     mapInstanceRef.current = map;
     markerRef.current = marker;
+    // Leaflet may initialise before the flex modal finishes laying out.
+    const resizeTimer = window.setTimeout(() => map.invalidateSize({ pan: false }), 180);
 
     return () => {
+      window.clearTimeout(resizeTimer);
       map.remove();
       mapInstanceRef.current = null;
       markerRef.current = null;
@@ -325,6 +328,9 @@ export const MapPickerModal: React.FC<MapPickerModalProps> = ({
           </button>
         </div>
       </div>
+      <footer className="shrink-0 border-t border-slate-800/80 bg-surface-950 px-3 py-1.5 text-center text-[10px] font-semibold tracking-[0.12em] text-slate-500">
+        DEVELOPED BY MR. SUDIPTA DAS
+      </footer>
     </div>
   );
 };

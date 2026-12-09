@@ -101,6 +101,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   // Render live preview whenever overlay/transform/location/time changes
   useEffect(() => {
@@ -189,6 +190,7 @@ export const EditorView: React.FC<EditorViewProps> = ({
   const handleSaveToAppAndDevice = async (action: 'save-app' | 'download' | 'share') => {
     setSaving(true);
     setSavedNotice(null);
+    setSaveError(null);
     try {
       const finalImg = await buildFinalJpeg();
       const id = session.existingPhotoId || `photo_${Date.now()}`;
@@ -222,6 +224,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
       } else {
         setSavedNotice('Saved to My Photos (original copy preserved).');
       }
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Could not export this photo. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -278,8 +282,13 @@ export const EditorView: React.FC<EditorViewProps> = ({
       </div>
 
       {savedNotice && (
-        <div className="flex items-center justify-center gap-1.5 bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300 border-y border-emerald-500/30">
+        <div role="status" className="flex items-center justify-center gap-1.5 bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300 border-y border-emerald-500/30">
           <Check className="h-3.5 w-3.5" /> {savedNotice}
+        </div>
+      )}
+      {saveError && (
+        <div role="alert" className="border-y border-red-500/30 bg-red-500/10 px-3 py-2 text-center text-xs text-red-300">
+          Export failed: {saveError}
         </div>
       )}
 
@@ -627,6 +636,10 @@ export const EditorView: React.FC<EditorViewProps> = ({
           </button>
         )}
       </div>
+
+      <footer className="shrink-0 border-t border-slate-800/80 bg-surface-950 px-3 py-1.5 text-center text-[10px] font-semibold tracking-[0.12em] text-slate-500">
+        DEVELOPED BY MR. SUDIPTA DAS
+      </footer>
 
       {showMapPicker && (
         <MapPickerModal
