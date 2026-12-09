@@ -71,7 +71,7 @@ jobs:
         working-directory: geostamp-gps-camera
         run: npx cap add android
 
-      - name: Add Google Maven Central mirror before rate-limited Central
+      - name: Configure Maven Central mirror for Android and Capacitor build scripts
         working-directory: geostamp-gps-camera
         run: |
           python3 - <<'PY'
@@ -79,22 +79,39 @@ jobs:
           import re
 
           mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
-          android_dir = Path("android")
+          search_roots = [Path("android"), Path("node_modules/@capacitor/android")]
+          gradle_files = sorted({
+              path
+              for root in search_roots
+              if root.exists()
+              for path in root.rglob("*.gradle")
+          })
           changed = []
-          for gradle_file in android_dir.rglob("*.gradle"):
-              text = gradle_file.read_text(encoding="utf-8")
-              if "mavenCentral()" not in text:
-                  continue
+
+          for gradle_file in gradle_files:
+              original = gradle_file.read_text(encoding="utf-8")
               updated = re.sub(
                   r"^(\s*)mavenCentral\(\)",
-                  lambda match: f"{match.group(1)}{mirror}\n{match.group(1)}mavenCentral()",
-                  text,
+                  lambda match: (
+                      f"{match.group(1)}{mirror}\n"
+                      f"{match.group(1)}mavenCentral()"
+                  ),
+                  original,
                   flags=re.MULTILINE,
               )
-              if updated != text:
+              if updated != original:
                   gradle_file.write_text(updated, encoding="utf-8")
                   changed.append(str(gradle_file))
-          print("Configured GCS Maven Central mirror in:", ", ".join(changed) or "no matching Gradle repositories")
+
+          capacitor_build = Path("node_modules/@capacitor/android/capacitor/build.gradle")
+          if not capacitor_build.exists():
+              raise SystemExit("Capacitor Android Gradle build file was not found.")
+
+          if not any("node_modules/@capacitor/android" in item for item in changed):
+              content = capacitor_build.read_text(encoding="utf-8")
+              if "mavenCentral()" in content:
+                  raise SystemExit("Maven Central mirror was not applied to Capacitor Android.")
+          print("Maven Central mirror configured in:", ", ".join(changed) or "no mavenCentral repositories found")
           PY
 
       - name: Add Android camera and location permissions
