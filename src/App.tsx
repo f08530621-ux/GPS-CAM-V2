@@ -65,14 +65,14 @@ export default function App() {
     useGeolocation(settings.showWeatherByDefault);
 
   const [customLocation, setCustomLocation] = useState<LocationData>({
-    latitude: 22.572645,
-    longitude: 88.363892,
-    locationName: 'Kolkata, West Bengal, India',
-    fullAddress: 'B.B.D. Bagh, Kolkata, West Bengal 700001, India',
-    city: 'Kolkata',
-    state: 'West Bengal',
-    country: 'India',
-    source: 'custom-manual',
+    latitude: null,
+    longitude: null,
+    locationName: '',
+    fullAddress: '',
+    city: '',
+    state: '',
+    country: '',
+    source: 'none',
   });
 
   const [customTimestamp, setCustomTimestamp] = useState<TimestampConfig>({
@@ -217,7 +217,16 @@ export default function App() {
             onChangeCustomTimestamp={setCustomTimestamp}
             savedLocations={savedLocations}
             onSaveFavorite={handleSaveFavoriteLocation}
-            onOpenMapPicker={() => setShowCustomMapModal(true)}
+            onOpenMapPicker={() => {
+              // A selected map point is a custom-location capture, never a fake live-GPS fix.
+              if (activeTab === 'camera') {
+                if (liveLocation.latitude !== null && liveLocation.longitude !== null) {
+                  setCustomLocation({ ...liveLocation });
+                }
+                setActiveTab('custom-camera');
+              }
+              setShowCustomMapModal(true);
+            }}
             settings={settings}
             onCaptured={(session) => setEditorSession(session)}
             onOpenGallery={() => setActiveTab('photos')}
