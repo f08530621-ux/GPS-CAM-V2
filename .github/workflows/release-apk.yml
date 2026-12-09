@@ -79,7 +79,12 @@ jobs:
           from pathlib import Path
           import re
 
-          mirror = "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }"
+          mirrors = [
+              "maven { url 'https://maven.aliyun.com/repository/central/' }",
+              "maven { url 'https://repo.huaweicloud.com/repository/maven/' }",
+              "maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }",
+          ]
+          mirror_block = "\\n".join(mirrors)
           search_roots = [Path("android"), Path("node_modules/@capacitor/android")]
           gradle_files = sorted({
               path
@@ -92,9 +97,9 @@ jobs:
           for gradle_file in gradle_files:
               original = gradle_file.read_text(encoding="utf-8")
               updated = re.sub(
-                  r"^(\s*)mavenCentral\(\)",
+                  r"^(\\s*)mavenCentral\\(\\)",
                   lambda match: (
-                      f"{match.group(1)}{mirror}\n"
+                      f"{match.group(1)}{mirror_block}\\n"
                       f"{match.group(1)}mavenCentral()"
                   ),
                   original,
