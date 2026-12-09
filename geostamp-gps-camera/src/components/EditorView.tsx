@@ -104,7 +104,8 @@ export const EditorView: React.FC<EditorViewProps> = ({
   });
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  const [saveCount, setSaveCount] = useState(0);
+  const [savedNotice, setSavedNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Render live preview whenever overlay/transform/location/time changes
   useEffect(() => {
@@ -191,45 +192,64 @@ export const EditorView: React.FC<EditorViewProps> = ({
   };
 
   const handleSaveToAppAndDevice = async (action: 'save-app' | 'download' | 'share') => {
+    if (saving) return;
     setSaving(true);
     setSavedNotice(null);
     try {
       const finalImg = await buildFinalJpeg();
-      const id = session.existingPhotoId || `photo_${Date.now()}`;
-      const record: PhotoRecord = {
-        id,
-        createdAt: new Date().toISOString(),
-        mode: session.sourceMode,
-        originalBlob: session.originalBlob,
-        exportedBlob: finalImg.blob,
-        width: finalImg.width,
-        height: finalImg.height,
-        orientation: finalImg.orientation,
-        actualLocation: session.actualLocation,
-        displayedLocation: location,
-        actualCapturedAt: session.actualCapturedAt,
-        displayedTimestamp: timestamp,
-        overlayConfig: overlay,
-        originalExif: session.originalExif,
-      };
-      await onSavePhoto(record);
+      const nowMs = Date.now();
+      const stampStr = new Date(nowMs).toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const safeName = `GeoStamp_${stampStr}_${String(nowMs % 1000).padStart(3, '0')}.jpg`;
 
-      const safeName = `GeoStamp_${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.jpg`;
+      // Export to Device Album FIRST so IndexedDB quota can never block saving to Gallery
+      let exportMethod: 'android-gallery' | 'shared' | 'downloaded' | 'app-only' = 'app-only';
       if (action === 'download') {
-        const res = await saveBlobToDevice(finalImg.blob, safeName, false);
-        setSavedNotice(
-          res === 'android-gallery'
-            ? 'Saved directly to Gallery (Pictures/GeoStamp Pro)!'
-            : 'Saved to My Photos & exported JPEG to device!'
-        );
+        exportMethod = await saveBlobToDevice(finalImg.blob, safeName, false);
       } else if (action === 'share') {
-        const res = await saveBlobToDevice(finalImg.blob, safeName, true);
-        setSavedNotice(
-          res === 'shared' ? 'Shared & saved to My Photos!' : 'Saved to My Photos & downloaded!'
-        );
-      } else {
-        setSavedNotice('Saved to My Photos (original copy preserved).');
+        exportMethod = await saveBlobToDevice(finalImg.blob, safeName, true);
       }
+
+      // Save copy to local My Photos (IndexedDB) non-blockingly with a fresh unique ID per export
+      try {
+        const record: PhotoRecord = {
+          id: `photo_${nowMs}`,
+          createdAt: new Date(nowMs).toISOString(),
+          mode: session.sourceMode,
+          originalBlob: session.originalBlob,
+          exportedBlob: finalImg.blob,
+          width: finalImg.width,
+          height: finalImg.height,
+          orientation: finalImg.orientation,
+          actualLocation: session.actualLocation,
+          displayedLocation: location,
+          actualCapturedAt: session.actualCapturedAt,
+          displayedTimestamp: timestamp,
+          overlayConfig: overlay,
+          originalExif: session.originalExif,
+        };
+        await onSavePhoto(record);
+      } catch {
+        // Ignore IndexedDB quota errors; device album export still succeeded
+      }
+
+      const nextCount = saveCount + 1;
+      setSaveCount(nextCount);
+
+      if (exportMethod === 'android-gallery') {
+        setSavedNotice({
+          type: 'ok',
+          text: `Saved #${nextCount} to Album (DCIM/GeoStampPro/${safeName})`,
+        });
+      } else if (exportMethod === 'shared') {
+        setSavedNotice({ type: 'ok', text: `Shared #${nextCount} successfully!` });
+      } else if (exportMethod === 'downloaded') {
+        setSavedNotice({ type: 'ok', text: `Exported #${nextCount} (${safeName})` });
+      } else {
+        setSavedNotice({ type: 'ok', text: `Saved #${nextCount} to My Photos.` });
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Export failed';
+      setSavedNotice({ type: 'err', text: `Save error: ${msg}` });
     } finally {
       setSaving(false);
     }
@@ -286,8 +306,14 @@ export const EditorView: React.FC<EditorViewProps> = ({
       </div>
 
       {savedNotice && (
-        <div className="flex items-center justify-center gap-1.5 bg-emerald-500/20 px-3 py-1.5 text-xs font-medium text-emerald-300 border-y border-emerald-500/30">
-          <Check className="h-3.5 w-3.5" /> {savedNotice}
+        <div
+          className={`flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium border-y ${
+            savedNotice.type === 'ok'
+              ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+              : 'bg-red-500/20 text-red-300 border-red-500/30'
+          }`}
+        >
+          <Check className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{savedNotice.text}</span>
         </div>
       )}
 

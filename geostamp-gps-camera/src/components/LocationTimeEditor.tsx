@@ -22,6 +22,7 @@ import {
   combineLocalDateAndTime,
   toLocalDateInputValue,
   toLocalTimeInputValue,
+  formatStampDateTime,
 } from '../utils/datetime';
 import { MiniMapPreview } from './MiniMapPreview';
 import { fetchCurrentWeather, reverseGeocode, searchPlaces, type SearchPlaceResult } from '../utils/geocoding';
@@ -385,48 +386,48 @@ export const LocationTimeEditor: React.FC<LocationTimeEditorProps> = ({
           </label>
         </div>
 
-        {!timestamp.useAuto && (
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label className="mb-1 block text-[11px] text-slate-400">Custom Date</label>
-              <input
-                type="date"
-                value={toLocalDateInputValue(timestamp.isoString)}
-                onChange={(e) =>
-                  onChangeTimestamp({
-                    ...timestamp,
-                    useAuto: false,
-                    source: 'custom-manual',
-                    isoString: combineLocalDateAndTime(
-                      e.target.value,
-                      toLocalTimeInputValue(timestamp.isoString)
-                    ),
-                  })
-                }
-                className="w-full rounded-lg border border-slate-700 bg-surface-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[11px] text-slate-400">Custom Time</label>
-              <input
-                type="time"
-                value={toLocalTimeInputValue(timestamp.isoString)}
-                onChange={(e) =>
-                  onChangeTimestamp({
-                    ...timestamp,
-                    useAuto: false,
-                    source: 'custom-manual',
-                    isoString: combineLocalDateAndTime(
-                      toLocalDateInputValue(timestamp.isoString),
-                      e.target.value
-                    ),
-                  })
-                }
-                className="w-full rounded-lg border border-slate-700 bg-surface-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
-              />
-            </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <label className="mb-1 block text-[11px] text-slate-400">Date</label>
+            <input
+              type="date"
+              value={toLocalDateInputValue(timestamp.isoString)}
+              onChange={(e) => {
+                const nextDate = e.target.value || toLocalDateInputValue(timestamp.isoString);
+                const currTime = toLocalTimeInputValue(timestamp.isoString) || '12:00';
+                onChangeTimestamp({
+                  ...timestamp,
+                  useAuto: false,
+                  source: 'custom-manual',
+                  isoString: combineLocalDateAndTime(nextDate, currTime),
+                });
+              }}
+              className="w-full rounded-lg border border-slate-700 bg-surface-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
+            />
           </div>
-        )}
+          <div>
+            <label className="mb-1 block text-[11px] text-slate-400">Time</label>
+            <input
+              type="time"
+              value={toLocalTimeInputValue(timestamp.isoString)}
+              onChange={(e) => {
+                const currDate = toLocalDateInputValue(timestamp.isoString);
+                const nextTime = e.target.value || toLocalTimeInputValue(timestamp.isoString);
+                onChangeTimestamp({
+                  ...timestamp,
+                  useAuto: false,
+                  source: 'custom-manual',
+                  isoString: combineLocalDateAndTime(currDate, nextTime),
+                });
+              }}
+              className="w-full rounded-lg border border-slate-700 bg-surface-950 px-2.5 py-1.5 text-xs text-white focus:border-sky-500 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        <div className="rounded-lg bg-surface-950/80 border border-slate-800 px-2.5 py-1.5 text-[11px] text-sky-300 font-mono">
+          Stamp: {formatStampDateTime(timestamp.isoString, timestamp.format24h, timestamp.timezone).fullLine}
+        </div>
 
         <div className="grid grid-cols-2 gap-2">
           <div>
