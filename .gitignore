@@ -5,3 +5,5 @@ android/
 .env.local
 .DS_Store
 *.log
+*.keystore
+*.jks
