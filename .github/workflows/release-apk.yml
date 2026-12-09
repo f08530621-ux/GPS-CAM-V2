@@ -66,13 +66,13 @@ jobs:
               "android.permission.ACCESS_COARSE_LOCATION",
           ]
           additions = "".join(
-              f'    <uses-permission android:name="{item}" />\\n'
+              f'    <uses-permission android:name="{item}" />\n'
               for item in permissions
               if f'android:name="{item}"' not in xml
           )
           feature = (
               '    <uses-feature android:name="android.hardware.camera.any" '
-              'android:required="false" />\\n'
+              'android:required="false" />\n'
           )
           if "android.hardware.camera.any" not in xml:
               additions += feature
